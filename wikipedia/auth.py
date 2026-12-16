@@ -75,6 +75,17 @@ def find_user(email):
     return next((u for u in _load() if u["email"] == email), None)
 
 
+def add_user(email, admin=False):
+    email = (email or "").strip().lower()
+    _load()                      # creates the file on first run
+    with _lock:
+        with open(USERS_FILE) as f:
+            users = json.load(f)["users"]
+        if "@" in email and not any(u["email"] == email for u in users):
+            users.append({"email": email, "admin": admin})
+            _save(users)
+
+
 def current_user():
     return find_user(session.get("email"))
 
@@ -94,7 +105,8 @@ def _gate():
         return jsonify(error="Please sign in."), 401
     return _page("Sign in",
                  "<p>This search is private. Sign in with your Google account.</p>"
-                 '<p><a class=btn href="/login">Sign in with Google</a></p>'), 401
+                 '<p><a class=btn href="/login">Sign in with Google</a></p>'
+                 '<p>No access yet? <a href="/request">Request access</a></p>'), 401
 
 
 def admin_required(fn):
@@ -145,8 +157,8 @@ def callback():
     email = claims["email"].lower()
     if not find_user(email):
         return _page("No access",
-                     f"<p>{html.escape(email)} is not on the list for this site. "
-                     "Ask the owner to add you.</p>"
+                     f"<p>{html.escape(email)} is not on the list for this site yet.</p>"
+                     f'<p><a class=btn href="/request?email={urllib.parse.quote(email)}&name={urllib.parse.quote(claims.get("name", ""))}">Request access</a></p>'
                      '<p><a href="/login">Use another account</a></p>'), 403
     session.clear()
     session.permanent = True
@@ -195,7 +207,16 @@ def admin():
                  "<input type=email name=email placeholder=email@gmail.com required> "
                  "<label><input type=checkbox name=admin> admin</label> "
                  "<button name=action value=add>Add</button></form>"
+                 + _requests_html() +
                  '<p><a href="/">Back to search</a></p>')
+
+
+def _requests_html():
+    try:
+        import access
+        return access.admin_section()
+    except Exception as e:
+        return f"<p class=sub>Requests not available: {html.escape(str(e))}</p>"
 
 
 def _page(title, inner):
@@ -205,6 +226,6 @@ def _page(title, inner):
             ":root{color-scheme:light dark}body{max-width:36rem;margin:3rem auto;padding:0 1.25rem;"
             "font:1.05rem/1.6 Georgia,serif}a{color:#8a6a2f}.btn{display:inline-block;padding:.6rem 1rem;"
             "border:1px solid #8a6a2f;border-radius:4px;text-decoration:none}"
-            "table{border-collapse:collapse;margin:1rem 0}td{padding:.3rem .8rem .3rem 0;border-bottom:1px solid #8884}"
+            "table{border-collapse:collapse;margin:1rem 0}td{padding:.3rem .8rem .3rem 0;border-bottom:1px solid #8884;vertical-align:top}"
             "form{display:inline}.add{display:block;margin-top:1rem}.sub{color:#777}"
             f"</style></head><body><h1>{html.escape(title)}</h1>{inner}</body></html>")

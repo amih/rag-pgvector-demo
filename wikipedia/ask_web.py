@@ -39,6 +39,8 @@ from sources import KEYWORD_SOURCES, SOURCES, search_sources, warm_up
 
 app = Flask(__name__)
 auth.init_app(app)
+import access
+access.init_app(app)
 warm_up()
 deep.resume_interrupted()
 
